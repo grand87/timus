@@ -1,3 +1,6 @@
+#define _CRT_SECURE_NO_DEPRECATE
+
+#include <algorithm>
 #include <iostream>
 #include <cstdint>
 //#include <map>
@@ -25,85 +28,116 @@ public:
 
 int main() {
 #ifndef ONLINE_JUDGE
-    freopen("input.txt", "rt", stdin);
+    FILE* input;
+    freopen_s(&input, "input.txt", "rt", stdin);
     /*freopen("output.txt", "wt", stdout);*/
 #endif
 
-    //set<pair<int, int>> blackPoints;
-    unordered_set<pair<int, int>, pairhash> blackPoints;
+#ifndef ONLINE_JUDGE
+    while (!cin.eof()) {
+        int testIndex = 0;
+        cin >> testIndex;
+#endif 
+        // set<pair<int, int>> blackPoints;
+        vector<pair<int, int>> blackPoints;
 
-    int m, n, k;
-    cin >> n >> m >> k;
-
-    for (int d = 0; d < k; d++) {
-        int j, i;
-        cin >> i >> j;
-        blackPoints.insert(make_pair(i - 1, j - 1));
-    }
-
-    // FIXME: this approach does not work for the worst case (takes 30+ seconds)
-    using Spans = unordered_map<pair<int, int>, int, pairhash>;
-
-    // scan grid first horizontally to find only horizontal spans
-    Spans horizontal;
-    for (int y = 0; y < m; y++) {
-        for (int x = 0; x < n; x++) {
-            // if it is not black - perform horizontal scan
-            auto startPoint = make_pair(x, y);
-            if (blackPoints.find(startPoint) != blackPoints.end()) {
-                continue;
-            }
-
-            int endX = x;
-
-            while (endX + 1 < n && blackPoints.find(make_pair(endX + 1, y)) == blackPoints.end()) {
-                endX++;
-            }
-            
-            // record span beginning at x,y and ending at endX
-            horizontal[startPoint] = endX;
-            
-            // skip to the end of the span
-            x = endX + 1;
+        int height, width, k, answer;
+        cin >> height >> width >> k;
+        for (int d = 0; d < k; d++) {
+            int weekNumber, dayNumber;
+            cin >> weekNumber >> dayNumber;
+            blackPoints.push_back(make_pair(dayNumber - 1, weekNumber - 1));
         }
-    }
 
-    // scan vertically to find only vertical spans
-    Spans vertical;
-    for (int x = 0; x < n; x++) {
-        for (int y = 0; y < m; y++) {
-            // if it is not black - perform vertical scan
-            auto startPoint = make_pair(x, y);
-            if (blackPoints.find(startPoint) != blackPoints.end()) {
-                continue;
+        // sort points by weekNumber and thrn by DayNumber
+        sort(blackPoints.begin(), blackPoints.end(),
+             [](const pair<int, int>& a, const pair<int, int>& b) { 
+            if (a.second < b.second) {
+                return true;
+            } else if (a.second == b.second) {
+                return a.first < b.first;
             }
+            return false;
+        });
 
-            int endY = y;
+#ifndef ONLINE_JUDGE
+        cin >> answer;
+#endif
+        vector<int> cutsInRows(height,1);
+        vector<int> cutsInColumns(width, height > 1 ? width : 0);
 
-            while (endY + 1 < m && blackPoints.find(make_pair(x, endY + 1)) == blackPoints.end()) {
-                // TODO: at this point the vertical span is larger than 1
-                //  if current cell is part of horizonal span with length 1 - it should be removed from horizontal
-                auto possibleHorizontalStart = horizontal.find(make_pair(x, endY));
-                if (possibleHorizontalStart != horizontal.end() && possibleHorizontalStart->second == x) {
-                    horizontal.erase(possibleHorizontalStart);
+        if (blackPoints.empty()) {
+            int sum = 0;
+            for (auto cuts : cutsInRows) {
+                sum += cuts;
+            }
+            if (height > 1) {
+                for (auto cuts : cutsInColumns) {
+                    sum += cuts;
                 }
-                endY++;
             }
-
-            if (y < endY) {
-                auto possibleHorizontalStart = horizontal.find(make_pair(x, endY));
-                if (possibleHorizontalStart != horizontal.end() && possibleHorizontalStart->second == x) {
-                    continue;
-                }
-
-                // record vertical span beginning at x, y and ending at endY
-                vertical[startPoint] = endY;
+            cout << sum << endl;
+#ifndef ONLINE_JUDGE
+            if (sum != answer) {
+                cout << "Error test case " << testIndex << ": Expected " << answer << " vs " << sum << endl;
             }
-
-            // skip to and span
-            y = endY + 1;
+            continue;
+#elif
+            return 0;
+#endif
         }
-    }
 
-    cout << horizontal.size() + vertical.size() << endl;
+
+        int lastRowIndex = -1;
+        int lastSegmentEnd = -1;
+        for (auto cell : blackPoints) {
+            // count how many separate cuts in the row
+            if (cell.second != lastRowIndex) {
+                // finalizing previous row
+                if (lastRowIndex > -1 && lastSegmentEnd > -1 && lastSegmentEnd + 1 < width - 1) {
+                    // if there some white space trailing/unaccounted for
+                    // Note: length must be > 1 - if it is 1 - it will be accounted as a column 
+                    cutsInRows[lastRowIndex]++;
+                }
+
+                // entering new row
+                lastRowIndex = cell.second;
+                lastSegmentEnd = cell.first;
+                cutsInRows[lastRowIndex] = lastSegmentEnd > 1;
+                continue;
+            } else {
+                if (lastSegmentEnd + 2 < cell.first) {
+                    cutsInRows[lastRowIndex]++;
+                }
+            }
+            lastSegmentEnd = cell.first;
+        }
+        // finalizing previous row
+        if (lastRowIndex > -1 && lastSegmentEnd + 1 < width - 1) {
+            // if there some white space trailing/unaccounted for
+            cutsInRows[lastRowIndex]++;
+        }
+
+        // TODO: count how many separate cuts in the columns
+
+        int sum = 0;
+        for (auto cuts : cutsInRows) {
+            sum += cuts;
+        }
+        if (height > 1) {
+            for (auto cuts : cutsInColumns) {
+                sum += cuts;
+            }
+        }
+
+        cout << sum << endl;
+#ifndef ONLINE_JUDGE
+        if (sum != answer) {
+            cout << "Error test case " << testIndex << ": Expected " << answer << " vs " << sum << endl;
+        }
+#endif
+#ifndef ONLINE_JUDGE
+    }
+#endif
+    return 0;
 }

@@ -1,30 +1,44 @@
-#define _CRT_SECURE_NO_DEPRECATE
-
 #include <algorithm>
-#include <iostream>
 #include <cstdint>
-//#include <map>
-#include <vector>
-//#include <set>
+#include <iostream>
 #include <unordered_set>
-#include <unordered_map>
+#include <vector>
 
 using namespace std;
 
-const int MAX_K = 30000;
-uint8_t callendar[MAX_K][MAX_K] = {};
+struct BlackPoint {
+    int week = 0;
+    int day = 0;
 
-const int HORIZONTAL_SCAN = 1 << 2;
-const int VERTICAL_SCAN = 1 << 3;
-const int BLACK = 1 << 4;
-
-struct pairhash {
-public:
-    template <typename T, typename U>
-    std::size_t operator()(const std::pair<T, U>& x) const {
-        return std::hash<T>()(x.first) ^ std::hash<U>()(x.second);
+    BlackPoint(int w, int d) {
+        week = w;
+        day = d;
     }
 };
+
+bool operator==(const BlackPoint& a, const BlackPoint& b) {
+    return a.day == b.day && a.week == b.week;
+}
+
+struct BlackPointHash {
+    std::size_t operator()(const BlackPoint& x) const {
+        return std::hash<int>()(x.day) ^ std::hash<int>()(x.week);
+    }
+};
+
+using BlackPointsSetType = unordered_set<BlackPoint, BlackPointHash>;
+
+bool isWhite(int day, int week, BlackPointsSetType& blackPoints, int width, int height) {
+    if (day < 0 || day >= width) {
+        return false;
+    }
+    if (week < 0 || week >= height) {
+        return false;
+    }
+
+    BlackPoint target{week, day};
+    return blackPoints.find(target) == blackPoints.end();
+}
 
 int main() {
 #ifndef ONLINE_JUDGE
@@ -37,25 +51,34 @@ int main() {
     while (!cin.eof()) {
         int testIndex = 0;
         cin >> testIndex;
-#endif 
-        // set<pair<int, int>> blackPoints;
-        vector<pair<int, int>> blackPoints;
+#endif
+        BlackPointsSetType blackPointsSet;
+        vector<BlackPoint> blackPoints;
 
         int height, width, k, answer;
         cin >> height >> width >> k;
         for (int d = 0; d < k; d++) {
             int weekNumber, dayNumber;
             cin >> weekNumber >> dayNumber;
-            blackPoints.push_back(make_pair(dayNumber - 1, weekNumber - 1));
+#ifndef ONLINE_JUDGE
+            if (weekNumber > height) {
+                cout << "Wrong week number for test case" << testIndex << endl;
+            }
+            if (dayNumber > width) {
+                cout << "Wrong day number for test case" << testIndex << endl;
+            }
+#endif
+            blackPoints.push_back({weekNumber - 1, dayNumber - 1});
+            // FIXME: for test 18 this is 3 size instead of 4
+            blackPointsSet.insert({weekNumber - 1, dayNumber - 1});
         }
 
-        // sort points by weekNumber and thrn by DayNumber
-        sort(blackPoints.begin(), blackPoints.end(),
-             [](const pair<int, int>& a, const pair<int, int>& b) { 
-            if (a.second < b.second) {
+        // sort points by weekNumber and then by DayNumber
+        sort(blackPoints.begin(), blackPoints.end(), [](const BlackPoint& a, const BlackPoint& b) {
+            if (a.week < b.week) {
                 return true;
-            } else if (a.second == b.second) {
-                return a.first < b.first;
+            } else if (a.week == b.week) {
+                return a.day < b.day;
             }
             return false;
         });
@@ -63,8 +86,9 @@ int main() {
 #ifndef ONLINE_JUDGE
         cin >> answer;
 #endif
-        vector<int> cutsInRows(height,1);
-        vector<int> cutsInColumns(width, height > 1 ? width : 0);
+        // TODO: test use case when height = 5 & width = 1 and opposite
+        vector<int> cutsInRows(height, width > 1 || height == 1 ? 1 : 0);
+        vector<int> cutsInColumns(width, height > 1 ? 1 : 0);
 
         if (blackPoints.empty()) {
             int sum = 0;
@@ -82,47 +106,118 @@ int main() {
                 cout << "Error test case " << testIndex << ": Expected " << answer << " vs " << sum << endl;
             }
             continue;
-#elif
-            return 0;
+#else
+        return 0;
 #endif
         }
-
 
         int lastRowIndex = -1;
         int lastSegmentEnd = -1;
         for (auto cell : blackPoints) {
             // count how many separate cuts in the row
-            if (cell.second != lastRowIndex) {
+            if (cell.week != lastRowIndex) {
                 // finalizing previous row
-                if (lastRowIndex > -1 && lastSegmentEnd > -1 && lastSegmentEnd + 1 < width - 1) {
+                if (lastRowIndex > -1 && lastSegmentEnd > -1 && lastSegmentEnd + 2 < width) {
                     // if there some white space trailing/unaccounted for
-                    // Note: length must be > 1 - if it is 1 - it will be accounted as a column 
+                    // Note: length must be > 1 - if it is 1 - it will be accounted as a column
                     cutsInRows[lastRowIndex]++;
                 }
 
                 // entering new row
-                lastRowIndex = cell.second;
-                lastSegmentEnd = cell.first;
+                lastRowIndex = cell.week;
+                lastSegmentEnd = cell.day;
                 cutsInRows[lastRowIndex] = lastSegmentEnd > 1;
                 continue;
             } else {
-                if (lastSegmentEnd + 2 < cell.first) {
+                if (lastSegmentEnd + 2 < cell.day) {
                     cutsInRows[lastRowIndex]++;
                 }
             }
-            lastSegmentEnd = cell.first;
+            lastSegmentEnd = cell.day;
         }
         // finalizing previous row
-        if (lastRowIndex > -1 && lastSegmentEnd + 1 < width - 1) {
+        if (lastRowIndex > -1 && lastSegmentEnd + 2 < width) {
             // if there some white space trailing/unaccounted for
             cutsInRows[lastRowIndex]++;
         }
 
-        // TODO: count how many separate cuts in the columns
+        // sort points by DayNumber and then by weekNumber
+        sort(blackPoints.begin(), blackPoints.end(), [](const BlackPoint& a, const BlackPoint& b) {
+            if (a.day < b.day) {
+                return true;
+            } else if (a.day == b.day) {
+                return a.week < b.week;
+            }
+            return false;
+        });
+
+        // FIXME: during vertical scan do not count spans with height = 1
+        // if they are part of horizontal spans with width > 1
+        // test case 17
+
+        int lastColIndex = -1;
+        lastSegmentEnd = -1;
+
+        for (auto cell : blackPoints) {
+            // count how many separate cuts in the column
+            if (cell.day != lastColIndex) {
+                // finalizing previous column
+                if (lastColIndex > -1 && lastSegmentEnd > -1 && lastSegmentEnd + 1 < height) {
+                    if (lastSegmentEnd + 2 == height) {
+                        // last segment has height == 1
+                        // check its adjacent cells
+                        if (!isWhite(lastColIndex - 1, lastSegmentEnd + 1, blackPointsSet, width, height) &&
+                            !isWhite(lastColIndex + 1, lastSegmentEnd + 1, blackPointsSet, width, height)) {
+                            // if there some white space trailing/unaccounted for
+                            cutsInColumns[lastColIndex]++;
+                        }
+                    } else {
+                        // if there some white space trailing/unaccounted for
+                        cutsInColumns[lastColIndex]++;
+                    }
+                }
+
+                // entering new column/starting with resetting counters
+                lastColIndex = cell.day;
+                lastSegmentEnd = cell.week;
+                cutsInColumns[lastColIndex] = 0;
+
+                int diff = lastSegmentEnd;
+                // if last segment has height == 1 and adjacent cells are black
+                if (diff > 1 ||
+                    (diff == 1 && !isWhite(lastColIndex - 1, lastSegmentEnd - 1, blackPointsSet, width, height) &&
+                     !isWhite(lastColIndex + 1, lastSegmentEnd - 1, blackPointsSet, width, height))) {
+                    cutsInColumns[lastColIndex]++;
+                }
+                continue;
+            } else {
+                int diff = cell.week - lastSegmentEnd - 1;
+                // if last segment has height == 1 and adjacent cells are black
+                if (diff > 1 ||
+                    (diff == 1 && !isWhite(lastColIndex - 1, lastSegmentEnd + 1, blackPointsSet, width, height) &&
+                     !isWhite(lastColIndex + 1, lastSegmentEnd + 1, blackPointsSet, width, height))) {
+                    cutsInColumns[lastColIndex]++;
+                }
+            }
+            lastSegmentEnd = cell.week;
+        }
+        // finalizing previous column
+        if (lastColIndex > -1) {
+            // if there some white space trailing/unaccounted for
+            int diff = height - lastSegmentEnd - 1;
+            // if last segment has height == 1 and adjacent cells are black
+            if (diff > 1 ||
+                (diff == 1 && !isWhite(lastColIndex - 1, lastSegmentEnd + 1, blackPointsSet, width, height) &&
+                 !isWhite(lastColIndex + 1, lastSegmentEnd + 1, blackPointsSet, width, height))) {
+                cutsInColumns[lastColIndex]++;
+            }
+        }
 
         int sum = 0;
-        for (auto cuts : cutsInRows) {
-            sum += cuts;
+        if (width > 1) {
+            for (auto cuts : cutsInRows) {
+                sum += cuts;
+            }
         }
         if (height > 1) {
             for (auto cuts : cutsInColumns) {
@@ -135,8 +230,6 @@ int main() {
         if (sum != answer) {
             cout << "Error test case " << testIndex << ": Expected " << answer << " vs " << sum << endl;
         }
-#endif
-#ifndef ONLINE_JUDGE
     }
 #endif
     return 0;

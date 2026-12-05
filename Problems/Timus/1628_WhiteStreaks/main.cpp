@@ -27,22 +27,9 @@ struct BlackPointHash {
 };
 
 using PointsSet = unordered_set<BlackPoint, BlackPointHash>;
-
-bool isWhite(int day, int week, const PointsSet& blackPoints, int width, int height) {
-    if (day < 0 || day >= width) {
-        return false;
-    }
-    if (week < 0 || week >= height) {
-        return false;
-    }
-
-    BlackPoint target{week, day};
-    return blackPoints.find(target) == blackPoints.end();
-}
-
 using BlackPointArray = vector<BlackPoint>;
 
-vector<int> scanHorisontaly(BlackPointArray& blackPoints, int width, int height, PointsSet& singleWhiteCells) {
+vector<int> scanHorizontally(BlackPointArray& blackPoints, int width, int height, PointsSet& singleWhiteCells) {
     vector<int> cutsInRows(height, width > 1 || height == 1 ? 1 : 0);
     // sort points by weekNumber and then by DayNumber
     sort(blackPoints.begin(), blackPoints.end(), [](const BlackPoint& a, const BlackPoint& b) {
@@ -84,7 +71,7 @@ vector<int> scanHorisontaly(BlackPointArray& blackPoints, int width, int height,
         } else {
             int diff = cell.day - lastSegmentEnd - 1;
             if (diff == 1 && height != 1) {
-                singleWhiteCells.insert({lastRowIndex, lastSegmentEnd - 1});
+                singleWhiteCells.insert({lastRowIndex, lastSegmentEnd + 1});
             } else if (diff > 1 || (diff == 1 && height == 1)) {
                 // Note: length must be > 1 - if it is 1 - it will be accounted as a column
                 cutsInRows[lastRowIndex]++;
@@ -110,7 +97,7 @@ vector<int> scanVertically(BlackPointArray& blackPoints, int width, int height, 
                            const PointsSet& singleWhiteCells) {
     vector<int> cutsInColumns(width, height > 1 ? 1 : 0);
 
-        // sort points by DayNumber and then by weekNumber
+    // sort points by DayNumber and then by weekNumber
     sort(blackPoints.begin(), blackPoints.end(), [](const BlackPoint& a, const BlackPoint& b) {
         if (a.day < b.day) {
             return true;
@@ -120,10 +107,6 @@ vector<int> scanVertically(BlackPointArray& blackPoints, int width, int height, 
         return false;
     });
 
-    // FIXME: during vertical scan do not count spans with height = 1
-    // if they are part of horizontal spans with width > 1
-    // test case 17
-
     int lastColIndex = -1;
     int lastSegmentEnd = -1;
 
@@ -131,20 +114,10 @@ vector<int> scanVertically(BlackPointArray& blackPoints, int width, int height, 
         // count how many separate cuts in the column
         if (cell.day != lastColIndex) {
             // finalizing previous column
-            if (lastColIndex > -1 && lastSegmentEnd > -1 && lastSegmentEnd + 1 < height) {
-                if (lastSegmentEnd + 2 == height) {
-                    if (singleWhiteCells.find({lastSegmentEnd + 1, lastColIndex}) != singleWhiteCells.end()) {
-                        cutsInColumns[lastColIndex]++;
-                    }
-                    //// last segment has height == 1
-                    //// check its adjacent cells
-                    //if (!isWhite(lastColIndex - 1, lastSegmentEnd + 1, blackPointsSet, width, height) &&
-                    //    !isWhite(lastColIndex + 1, lastSegmentEnd + 1, blackPointsSet, width, height)) {
-                    //    // if there some white space trailing/unaccounted for
-                    //    cutsInColumns[lastColIndex]++;
-                    //}
-                } else {
-                    // if there some white space trailing/unaccounted for
+            if (lastColIndex > -1) {
+                int diff = height - lastSegmentEnd - 1;
+                if (diff > 1 ||
+                    (diff == 1 && (width == 1 || singleWhiteCells.find({lastSegmentEnd + 1, lastColIndex}) != singleWhiteCells.end()))) {
                     cutsInColumns[lastColIndex]++;
                 }
             }
@@ -157,8 +130,7 @@ vector<int> scanVertically(BlackPointArray& blackPoints, int width, int height, 
             int diff = lastSegmentEnd;
             // if last segment has height == 1 and adjacent cells are black
             if (diff > 1 ||
-                (diff == 1 && !isWhite(lastColIndex - 1, lastSegmentEnd - 1, blackPointsSet, width, height) &&
-                 !isWhite(lastColIndex + 1, lastSegmentEnd - 1, blackPointsSet, width, height))) {
+                (diff == 1 && (width == 1 || singleWhiteCells.find({lastSegmentEnd - 1, lastColIndex}) != singleWhiteCells.end()))) {
                 cutsInColumns[lastColIndex]++;
             }
             continue;
@@ -166,8 +138,7 @@ vector<int> scanVertically(BlackPointArray& blackPoints, int width, int height, 
             int diff = cell.week - lastSegmentEnd - 1;
             // if last segment has height == 1 and adjacent cells are black
             if (diff > 1 ||
-                (diff == 1 && !isWhite(lastColIndex - 1, lastSegmentEnd + 1, blackPointsSet, width, height) &&
-                 !isWhite(lastColIndex + 1, lastSegmentEnd + 1, blackPointsSet, width, height))) {
+                (diff == 1 && (width == 1 || singleWhiteCells.find({lastSegmentEnd + 1, lastColIndex}) != singleWhiteCells.end()))) {
                 cutsInColumns[lastColIndex]++;
             }
         }
@@ -178,8 +149,8 @@ vector<int> scanVertically(BlackPointArray& blackPoints, int width, int height, 
         // if there some white space trailing/unaccounted for
         int diff = height - lastSegmentEnd - 1;
         // if last segment has height == 1 and adjacent cells are black
-        if (diff > 1 || (diff == 1 && !isWhite(lastColIndex - 1, lastSegmentEnd + 1, blackPointsSet, width, height) &&
-                         !isWhite(lastColIndex + 1, lastSegmentEnd + 1, blackPointsSet, width, height))) {
+        if (diff > 1 ||
+            (diff == 1 && (width == 1 || singleWhiteCells.find({lastSegmentEnd + 1, lastColIndex}) != singleWhiteCells.end()))) {
             cutsInColumns[lastColIndex]++;
         }
     }
@@ -250,7 +221,7 @@ int main() {
         PointsSet singleWhiteCells;
         int sum = 0;
         if (width > 1) {
-            std::vector<int> cutsInRows = scanHorisontaly(blackPoints, width, height, singleWhiteCells);
+            std::vector<int> cutsInRows = scanHorizontally(blackPoints, width, height, singleWhiteCells);
             for (auto cuts : cutsInRows) {
                 sum += cuts;
             }
